@@ -1,0 +1,22 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+.vs/
+*.db
+*.db-shm
+*.db-wal
+# JS
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+**/test-results/
+**/playwright-report/
+# Environment
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+# IDE
+.vscode/
+.DS_Store

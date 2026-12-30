@@ -1,0 +1,44 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: dotnet test tests/Deskline.Tests.csproj --configuration Release
+      - run: npm ci
+        working-directory: client
+      - run: npm run build
+        working-directory: client
+      - run: npx playwright install --with-deps chromium
+        working-directory: client
+      - name: Start API and frontend, run end-to-end tests
+        shell: bash
+        run: |
+          dotnet run --project server --no-launch-profile --urls http://localhost:5090 > /tmp/deskline-api.log 2>&1 &
+          API_PID=$!
+          (cd client && npm run dev -- --host 127.0.0.1) > /tmp/deskline-ui.log 2>&1 &
+          UI_PID=$!
+          trap 'kill $API_PID $UI_PID || true' EXIT
+          for i in {1..60}; do
+            if curl -fs http://localhost:5090/api/health && curl -fs http://localhost:5173/ > /dev/null; then break; fi
+            sleep 2
+          done
+          node tests/api-smoke.mjs
+          cd client && npm run test:e2e
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ConnectionStrings__Sqlite: Data Source=/tmp/deskline-ci.db
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results
+          path: client/test-results/
